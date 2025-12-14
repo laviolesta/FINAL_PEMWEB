@@ -1,272 +1,216 @@
-# Deployment Guide - AWS EC2 (Ubuntu 22.04) + PM2 + Nginx
+# Deployment Documentation – FINAL PEMWEB
 
-Dokumen ini adalah template + panduan langkah demi langkah untuk men-deploy **Task Management API** ke **AWS EC2**.
+## Repository
 
-> Catatan: Isi bagian **Production URL** dan **Detail EC2** setelah instance sudah dibuat.
-
----
-
-## 1. Repository
-
-- GitHub Repo: `<https://github.com/laviolesta/FINAL_PEMWEB>`
-
-## 2. Production URL
-
-- Base URL: `http://<EC2_PUBLIC_IP>`
-- Health Check URL: `http://<EC2_PUBLIC_IP>/api/health`
-
-## 3. Detail EC2
-
-- Instance ID: `<i-...>`
-- Instance Type: `t2.micro`
-- Region: `<ap-southeast-...>`
-- OS: `Ubuntu Server 22.04 LTS`
-- Public IPv4: `<...>`
-- Public DNS: `<...>`
-- Open Ports (Inbound Rules):
-  - SSH 22
-  - HTTP 80
-  - (Opsional) Custom TCP 3000
+GitHub Repository:
+[https://github.com/laviolesta/FINAL_PEMWEB](https://github.com/laviolesta/FINAL_PEMWEB)
 
 ---
 
-## 4. Pre-Deployment Checklist
+## Production Information
 
-- [ ] Semua endpoint berjalan lokal
-- [ ] `API-DOCS.md` dan `README.md` lengkap
-- [ ] `.env.example` akurat dan `.env` tidak di-commit
-- [ ] Prisma schema final, migrations siap
-- [ ] Seeder jalan: `npm run seed`
+**Base URL (Production):**
+[http://34.207.79.207:3000](http://34.207.79.207:3000)
 
----
+**Health Check Endpoint:**
+GET [http://34.207.79.207:3000/health](http://34.207.79.207:3000/health)
 
-## 5. Setup EC2 Instance
+Response example:
 
-### 5.1 SSH ke server
-
-Pada komputer lokal:
-
-```bash
-chmod 400 <keypair>.pem
-ssh -i <keypair>.pem ubuntu@<EC2_PUBLIC_IP>
+```json
+{
+  "status": "ok",
+  "message": "API is running",
+  "timestamp": "2025-01-15T08:12:33.123Z",
+  "uptime": 123.45
+}
 ```
 
-### 5.2 Update sistem & install tools
+---
+
+## AWS EC2 Details
+
+| Item                | Value                                   |
+| ------------------- | --------------------------------------- |
+| Instance ID         | i-0657e0955bea9325d                     |
+| Instance Type       | t2.micro                                |
+| Operating System    | Ubuntu Server 22.04 LTS                 |
+| Region              | us-east-1 (United States – N. Virginia) |
+| Availability Zone   | us-east-1c                              |
+| Public IPv4 Address | 34.207.79.207                           |
+
+---
+
+## Deployment Architecture
+
+* Platform: AWS EC2 (AWS Academy Learner Lab)
+* Runtime: Node.js v18+
+* Framework: Express.js
+* Database: SQLite (Production)
+* ORM: Prisma
+* Process Manager: PM2
+* Access Method: EC2 Instance Connect & SSH
+
+---
+
+## Environment Variables (Production)
+
+> **Note:** File `.env` tidak di-commit ke repository.
+
+Environment variables yang digunakan:
+
+```env
+NODE_ENV
+PORT
+DATABASE_URL
+JWT_SECRET
+JWT_EXPIRES_IN
+JWT_REFRESH_SECRET
+JWT_REFRESH_EXPIRES_IN
+```
+
+---
+
+## Database Configuration
+
+* Database production menggunakan **SQLite**.
+* Path database:
+
+```env
+DATABASE_URL="file:./prisma/prod.db"
+```
+
+### Prisma Setup Commands
+
+```bash
+npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed
+```
+
+Catatan:
+
+* Enum tidak digunakan secara native karena SQLite tidak mendukung enum.
+* Role dan status diimplementasikan sebagai `String` dengan validasi di application layer (Joi/Zod).
+
+---
+
+## Deployment Steps (Step-by-Step)
+
+### 1. Launch EC2 Instance
+
+* OS: Ubuntu Server 22.04 LTS
+* Instance Type: t2.micro
+* Storage: 8 GB
+* Security Group membuka port:
+
+  * SSH (22)
+  * HTTP (80)
+  * Application Port (3000)
+
+### 2. Connect to EC2
+
+Menggunakan **EC2 Instance Connect (Browser)** atau SSH.
+
+### 3. Server Setup
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y git nginx
-```
-
-### 5.3 Install Node.js 18.x
-
-```bash
+sudo apt install -y git curl
 curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
 sudo apt install -y nodejs
-node -v
-npm -v
+sudo npm install -g pm2
 ```
 
-### 5.4 Install PM2
+### 4. Clone Repository
 
 ```bash
-sudo npm i -g pm2
-pm2 -v
+git clone https://github.com/laviolesta/FINAL_PEMWEB.git
+cd FINAL_PEMWEB
 ```
 
----
-
-## 6. Deploy Aplikasi
-
-### 6.1 Clone repository
-
-```bash
-cd ~
-git clone <YOUR_GITHUB_REPO_URL>
-cd task-management-api
-```
-
-### 6.2 Install dependencies
+### 5. Install Dependencies
 
 ```bash
 npm install
 ```
 
-> Kenapa tidak `--production`? Karena **Prisma CLI** biasanya ada di `devDependencies` dan dibutuhkan untuk `prisma generate` dan migration.
-
-### 6.3 Buat file `.env` (production)
+### 6. Configure Environment
 
 ```bash
-cp .env.example .env
 nano .env
 ```
 
-**Wajib isi variabel berikut (tanpa menuliskan nilai di dokumen ini):**
+Isi environment production sesuai konfigurasi.
 
-- `NODE_ENV=production`
-- `PORT=3000` (atau port lain)
-- `DATABASE_URL`
-- `JWT_SECRET`
-- `JWT_EXPIRES_IN`
-- `JWT_REFRESH_SECRET`
-- `JWT_REFRESH_EXPIRES_IN`
-- `CORS_ORIGIN`
-
-**Catatan keamanan:**
-- Gunakan secret minimal 32 karakter.
-- Bedakan secret development vs production.
-
-### 6.4 Setup database (Prisma)
+### 7. Setup Database
 
 ```bash
-npm run prisma:generate
-npm run prisma:migrate:prod
-npm run seed
+npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed
 ```
 
-Jika menggunakan SQLite di production, pastikan file database dapat ditulis oleh user `ubuntu` (lokasi `prisma/dev.db` atau `prisma/prod.db`).
-
-### 6.5 Jalankan aplikasi dengan PM2
+### 8. Run Application with PM2
 
 ```bash
-pm2 start npm --name task-management-api -- start
-pm2 status
-pm2 logs task-management-api
-```
-
-Auto-start saat reboot:
-
-```bash
-pm2 startup
-# jalankan command yang di-output
+pm2 start src/server.js --name final-pemweb
 pm2 save
+pm2 startup
 ```
 
 ---
 
-## 7. Konfigurasi Nginx (Reverse Proxy ke Port 3000)
+## Application Verification
 
-### 7.1 Buat config site
+Checklist verifikasi setelah deployment:
 
-```bash
-sudo nano /etc/nginx/sites-available/task-management-api
-```
-
-Isi:
-
-```nginx
-server {
-  listen 80;
-  server_name _;
-
-  location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection 'upgrade';
-    proxy_set_header Host $host;
-    proxy_cache_bypass $http_upgrade;
-  }
-}
-```
-
-### 7.2 Enable site
-
-```bash
-sudo ln -s /etc/nginx/sites-available/task-management-api /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl restart nginx
-```
+* [x] Health endpoint dapat diakses
+* [x] API base URL merespons
+* [x] Authentication (register, login, refresh, me)
+* [x] CRUD semua resource
+* [x] Pagination, filtering, sorting
+* [x] Role-based authorization
+* [x] Ownership validation
 
 ---
 
-## 8. Verification
-
-### 8.1 Health Check
-
-```bash
-curl http://<EC2_PUBLIC_IP>/api/health
-```
-
-Harus return HTTP 200 dan payload berisi `status`, `message`, `timestamp`, `uptime`.
-
-### 8.2 Test Auth
-
-1) Login
-
-```bash
-curl -X POST http://<EC2_PUBLIC_IP>/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@test.com","password":"Admin123!@"}'
-```
-
-2) Panggil endpoint protected (contoh `/api/auth/me`) dengan access token.
-
----
-
-## 9. Monitoring & Maintenance
-
-### 9.1 Monitoring
-
-- Cek status:
+## PM2 Management Commands
 
 ```bash
 pm2 status
-```
-
-- Cek logs:
-
-```bash
-pm2 logs task-management-api
-```
-
-- Cek Nginx:
-
-```bash
-sudo systemctl status nginx
-```
-
-### 9.2 Update aplikasi (pull terbaru)
-
-```bash
-cd ~/task-management-api
-git pull
-npm install --production
-npm run prisma:migrate:prod
-pm2 restart task-management-api
+pm2 logs final-pemweb
+pm2 restart final-pemweb
+pm2 delete final-pemweb
 ```
 
 ---
 
-## 10. Troubleshooting
+## Monitoring & Maintenance
 
-### 10.1 Port tidak bisa diakses
-
-- Pastikan Security Group inbound membuka:
-  - 80 (HTTP)
-  - 22 (SSH)
-  - 3000 (jika akses langsung tanpa Nginx)
-
-### 10.2 Aplikasi crash
-
-- Lihat logs:
+* Monitor aplikasi menggunakan `pm2 status`
+* Cek log menggunakan `pm2 logs`
+* Update aplikasi:
 
 ```bash
-pm2 logs task-management-api --lines 200
+git pull origin main
+npm install
+npx prisma migrate deploy
+pm2 restart final-pemweb
 ```
-
-### 10.3 Prisma migrate gagal
-
-- Pastikan `.env` ada dan `DATABASE_URL` valid.
-- Pastikan file sqlite writable.
 
 ---
 
-## 11. Test Credentials
+## Test Credentials (For Evaluation Only)
 
-Seeder membuat akun test:
+**Admin Account**
 
-- Admin: `admin@test.com` / `Admin123!@`
-- User : `user1@test.com` / `Password123!`
+* Email: [admin@test.com](mailto:admin@test.com)
+* Password: admin123
 
-> Credentials untuk testing saja.
+**User Account**
+
+* Email: [user@test.com](mailto:user@test.com)
+* Password: user123
+
+> Credentials hanya untuk keperluan testing dan evaluasi.
